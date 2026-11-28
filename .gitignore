@@ -1,0 +1,9 @@
+node_modules/
+.env
+artifacts/
+cache/
+coverage/
+coverage.json
+typechain-types/
+*.log
+*_CSIT5760_FinalProject.zip

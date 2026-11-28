@@ -1,0 +1,75 @@
+===============================================================================
+CSIT5760 Final Project - Deployment Information
+TrustGuard: Role-Based Escrow Smart Contract (EscrowManager)
+Student: LIU Fangyi (21316397)
+===============================================================================
+Deployment and smoke-test records checked against public Sepolia JSON-RPC.
+Etherscan V2 source and compiler settings checked on 2026-11-28.
+
+--- Network -------------------------------------------------------------------
+Network name:            Sepolia
+Chain ID:                11155111
+Network type:            Public Ethereum test network (course-approved)
+RPC endpoint used:       https://ethereum-sepolia-rpc.publicnode.com
+
+--- Contract ------------------------------------------------------------------
+Contract name:           EscrowManager
+Contract address:        0x91CeCc77335cFF2dAefAEf2D1aeDBdb4867A79bF
+Deployer address:        0xa66A64b22dc83918Db96f858290eC6e34af2a601
+Deployment tx hash:      0x20b382964a5389541f2df129d02842996511097059cd4480a1f868744d9af730
+Block number:            12181345
+Deployment date & time:  2026-11-21 18:44:48 HKT (10:44:48 UTC)
+Gas used:                12,003,583  (receipt status = 1, success)
+Deployment tool:         Hardhat (scripts/deploy.js) via MetaMask-funded account
+
+--- Compiler settings (must match Etherscan verification exactly) -------------
+Compiler version:        0.8.28+commit.7893614a
+Optimizer:               enabled, runs = 200
+EVM version:             cancun
+Constructor arguments:   shippingWindow = 259200  (3 days, seconds)
+                         disputeWindow  = 172800  (2 days, seconds)
+                         feeBps         = 100     (1 %)
+External libraries:      none (OpenZeppelin contracts are compiled in, not linked)
+
+--- Etherscan verification -----------------------------------------------------
+Verified:                YES - "Successfully verified contract EscrowManager" (2026-11-26)
+Verification method:     `npx hardhat verify --network sepolia <ADDRESS> 259200 172800 100`
+                         (hardhat-verify plugin, Etherscan V2 API)
+Etherscan URL:           https://sepolia.etherscan.io/address/0x91CeCc77335cFF2dAefAEf2D1aeDBdb4867A79bF#code
+
+--- Post-deployment smoke test on Sepolia (Hardhat interaction script) -------
+Note: buyer == seller == arbitrator == owner == deployer is allowed by the
+contract (only the zero address is rejected), so the FULL lifecycle runs from
+ONE wallet. The transaction receipts are listed below:
+1 addArbitrator(own address):   tx 0xc928bce900f2dd90fa834110549342f6b2afc10993502d2b268caf73d97b5eac
+2 createDeal(own addr, 0.01 ETH, descHash 0x8b8731d49650f7cde6b6a3391a445ce3530ad5ba5c47c8cbc969c4b57b6f94df):
+                               tx 0x34365ad56b55479d5c89f84f52dbec2ebfd60c2756ec31ce6f4099c44dfad965
+3 fund(1) - exact 0.01 ETH:    tx 0xe1b0864a575eaf2dfadde563408b101cf1cc7e57788f70535cae45bc3957a99f
+4 markShipped(1):              tx 0x17736a89fd07ddf6ef6e76bfe604d12a2a0cdb49514b23821074479a10db8fd0
+5 confirmDelivery(1):          tx 0x59da25635cb223dc08a0510776967dc6a0bf42152f14d49f96fe5bebedd19df8
+6 withdraw():                  tx 0xcd0c7620a7c3a74b5852d4237ce79bb70c0ed1294b8b44adf3a54e24fa38f6d3
+   Post-state checks (on-chain reads): deal.state = 4 (Completed),
+   pendingWithdrawals(deployer) = 0 wei, contract balance = 0.0 ETH
+   -> Deal 1 was fully settled. The withdrawal returned 0.01 Sepolia ETH.
+   Scripts: scripts/deploy.js, scripts/smoke-sepolia.js (all 6 steps automated)
+(optional) pause/unpause tests: not performed on main deployment (no state change)
+
+--- Funds ----------------------------------------------------------------------
+Test ETH source:         Sepolia faucet (e.g. faucets.chain.link / google cloud faucet)
+Real cryptocurrency used: NO (test network only, per guidelines Section 5)
+
+--- Notes ----------------------------------------------------------------------
+- Only ONE contract is deployed (EscrowManager). Mock contracts under
+  contracts/mocks/ are test-only and are never deployed to any network.
+- Keep the deployer private key OUT of this file and out of the submission
+  (guidelines Section 12).
+===============================================================================
+
+Deployment and smoke-test Etherscan links:
+https://sepolia.etherscan.io/tx/0x20b382964a5389541f2df129d02842996511097059cd4480a1f868744d9af730
+https://sepolia.etherscan.io/tx/0xc928bce900f2dd90fa834110549342f6b2afc10993502d2b268caf73d97b5eac
+https://sepolia.etherscan.io/tx/0x34365ad56b55479d5c89f84f52dbec2ebfd60c2756ec31ce6f4099c44dfad965
+https://sepolia.etherscan.io/tx/0xe1b0864a575eaf2dfadde563408b101cf1cc7e57788f70535cae45bc3957a99f
+https://sepolia.etherscan.io/tx/0x17736a89fd07ddf6ef6e76bfe604d12a2a0cdb49514b23821074479a10db8fd0
+https://sepolia.etherscan.io/tx/0x59da25635cb223dc08a0510776967dc6a0bf42152f14d49f96fe5bebedd19df8
+https://sepolia.etherscan.io/tx/0xcd0c7620a7c3a74b5852d4237ce79bb70c0ed1294b8b44adf3a54e24fa38f6d3

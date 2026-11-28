@@ -1,0 +1,25 @@
+{
+  "name": "trustguard-escrow",
+  "version": "1.0.0",
+  "description": "CSIT5760 Final Project - TrustGuard: Role-based escrow smart contract for peer-to-peer second-hand marketplace transactions",
+  "author": "LIU Fangyi (21316397)",
+  "license": "MIT",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "coverage": "hardhat coverage",
+    "demo": "hardhat run scripts/demo.js",
+    "deploy:local": "hardhat run scripts/deploy.js",
+    "deploy:sepolia": "hardhat run scripts/deploy.js --network sepolia",
+    "verify:sepolia": "hardhat verify --network sepolia"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "5.0.0",
+    "@nomicfoundation/hardhat-verify": "^2.1.4",
+    "dotenv": "^16.4.5",
+    "hardhat": "^2.22.16"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.0.2"
+  }
+}

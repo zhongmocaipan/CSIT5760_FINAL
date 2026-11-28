@@ -1,0 +1,33 @@
+Compiled 9 Solidity files successfully (evm target: cancun).
+EscrowManager deployed at 0x5FbDB2315678afecb367f032d93F642f64180aa3
+owner=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+buyer=0x70997970C51812dc3A010C7d01b50e0d17dc79C8
+seller=0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
+arbitrator=0x90F79bf6EB2c4f870365E785982E1f101E93b906
+
+[setup] arbitrator registered
+
+=== Scenario A: happy path ===
+[A1] buyer created deal #1
+[A2] buyer funded deal #1 with exactly 1.0 ETH; contract balance = 1.0 ETH
+[A3] seller marked shipped
+[A4] buyer confirmed delivery -> state Completed
+     seller ledger: 0.99 ETH | treasury ledger: 0.01 ETH
+[A5] seller withdrew; net received = 0.99 ETH (exactly 0.99 = price minus 1% fee; gas added back)
+
+=== Scenario B: seller never ships ===
+[B1] deal #2 funded
+[B2] early refund attempt correctly reverted: VM Exception while processing transaction: reverted with custom error 'WindowNotExpired()'
+[B3] shipping window passed -> buyer claimed refund; buyer ledger: 1.0 ETH
+
+=== Scenario C: dispute + arbitration ===
+[C1] deal #3 shipped then disputed by buyer
+[C2] stranger tried to resolve -> correctly reverted: VM Exception while processing transaction: reverted with custom error 'NotArbitrator()'
+[C3] arbitrator resolved in favour of buyer; buyer ledger: 2.0 ETH
+
+=== Scenario D: access control ===
+[D1] stranger confirmDelivery -> correctly reverted: VM Exception while processing transaction: reverted with custom error 'NotBuyer()'
+[D2] seller tried to self-appoint as arbitrator -> correctly reverted: VM Exception while processing transaction: reverted with custom error 'OwnableUnauthorizedAccount("0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC")'
+
+Final state of deal #3: Refunded
+Demo finished successfully.

@@ -1,0 +1,5 @@
+Build from the repository root using pdfLaTeX (run twice) or Tectonic.
+Main file: CSIT5760_Final_Project_Report_Template.tex.
+The report/report.tex entry point loads the same source.
+Keep the repository tree intact because the appendices include test logs, source files and evidence images.
+For submission, save the compiled PDF as report.pdf at the root.

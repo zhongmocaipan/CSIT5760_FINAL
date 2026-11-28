@@ -1,0 +1,135 @@
+
+Version
+=======
+> solidity-coverage: v0.8.17
+
+Instrumenting for coverage...
+=============================
+
+> EscrowManager.sol
+> mocks\EtherRefuser.sol
+> mocks\ReentrancyAttacker.sol
+
+Compilation:
+============
+
+Compiled 9 Solidity files successfully (evm target: cancun).
+
+Network Info
+============
+> HardhatEVM: v2.29.1
+> network:    hardhat
+
+
+
+  EscrowManager
+    1. Deployment and configuration
+      √ sets immutables, owner and initial deal counter (48ms)
+      √ reverts when feeBps exceeds the 5% cap (501)
+      √ accepts the maximum fee (500 bps) - boundary
+      √ reverts on zero shipping or dispute window
+    2. createDeal
+      √ creates a deal with correct storage and event (positive)
+      √ assigns sequential ids
+      √ reverts for zero seller address (negative)
+      √ reverts for zero price (boundary)
+      √ accepts price of 1 wei (boundary)
+      √ reverts while paused
+    3. cancelDeal (seller rejection before funding)
+      √ seller cancels a Created deal (positive)
+      √ buyer cannot cancel (negative - NotSeller)
+      √ stranger cannot cancel (negative - NotSeller)
+      √ cannot cancel after funding (wrong state) (38ms)
+      √ cannot cancel twice (terminal state, repeated operation)
+      √ reverts for non-existent deal ids (boundary: 0 and beyond)
+      √ funding a cancelled deal reverts (state ordering)
+    4. fund
+      √ exact deposit funds the deal (positive)
+      √ DealFunded event carries amount and timestamp
+      √ reverts when overpaying by 1 wei (boundary - ValueMismatch)
+      √ reverts when underpaying by 1 wei (boundary - ValueMismatch)
+      √ reverts when sender is not the buyer (negative - NotBuyer)
+      √ cannot fund twice (repeated operation - WrongState)
+      √ reverts while paused and no ether is taken
+      √ conservation invariant holds after funding
+    5. markShipped and the shipping window
+      √ seller ships within the window (positive)
+      √ shipping at exactly fundedAt + window succeeds (boundary)
+      √ shipping 1 second after the window reverts (boundary - WindowExpired)
+      √ buyer cannot ship (negative - NotSeller)
+      √ shipping before funding reverts (wrong state)
+    6. confirmDelivery and fee accounting
+      √ buyer confirms: seller and treasury ledgers credited exactly (positive)
+      √ seller cannot confirm delivery (negative - NotBuyer)
+      √ confirming before shipping reverts (wrong state)
+      √ confirming a disputed deal reverts (arbitrator decides)
+      √ confirming twice reverts (repeated operation)
+      √ fee rounding floors in favour of the seller (boundary: 101 wei @ 1%)
+      √ zero-fee deployment pays the seller in full
+      √ maximum fee (500 bps) is honoured
+    7. raiseDispute and the dispute window
+      √ buyer disputes within the window (positive)
+      √ disputing at exactly shippedAt + window succeeds (boundary)
+      √ disputing 1 second after the window reverts (boundary - WindowExpired)
+      √ seller cannot raise a dispute (negative - NotBuyer)
+      √ disputing an unshipped deal reverts (wrong state)
+    8. cancelAfterShippingWindow (seller-timeout refund)
+      √ before the window expires it reverts (boundary - WindowNotExpired)
+      √ after the window the buyer is refunded (positive)
+      √ seller cannot claim the buyer's refund (negative - NotBuyer)
+      √ shipping after the refund is impossible (terminal state)
+      √ refunding twice reverts (repeated operation)
+    9. releaseAfterDisputeWindow (inactive-buyer release)
+      √ before the window expires it reverts (boundary - WindowNotExpired)
+      √ after the window the seller is credited (positive)
+      √ buyer cannot self-release (negative - NotSeller)
+      √ release is blocked once a dispute is open (wrong state)
+    10. resolveDispute (arbitration)
+      √ arbitrator releases to seller (positive)
+      √ arbitrator refunds the buyer in full, no fee (positive)
+      √ stranger cannot resolve (negative - NotArbitrator)
+      √ buyer and seller cannot resolve their own dispute (negative - NotArbitrator)
+      √ non-arbitrator owner cannot resolve (role separation)
+      √ removed arbitrator loses the role (negative after removal)
+      √ resolving a non-disputed deal reverts (wrong state)
+      √ resolving twice reverts (single-resolution guard)
+    11. withdraw (pull payments)
+      √ seller withdraws exact proceeds; ledger zeroed; event emitted
+      √ WithdrawalPaid event carries account and amount
+      √ withdraw with empty ledger reverts (boundary - NothingToWithdraw)
+      √ withdrawing twice reverts (repeated operation)
+      √ failing payout reverts with TransferFailed and restores the ledger
+      √ reentrancy attack on withdraw is blocked (security test)
+      √ withdraw reverts while paused
+    12. Arbitrator registry and ownership
+      √ owner adds and removes arbitrators with events
+      √ adding the zero address reverts (input validation)
+      √ non-owner cannot manage arbitrators (negative)
+      √ ownership transfer is two-step (Ownable2Step)
+      √ pending fee is credited to the current owner at release time
+    13. Pause behaviour
+      √ only owner can pause/unpause; invalid transitions revert
+      √ paused contract blocks lifecycle functions but keeps funds safe
+    14. Integration: multi-deal lifecycle with conservation invariant
+      √ three deals through different paths keep the books balanced (102ms)
+    15. Cross-function guard matrix
+      √ every deal function reverts NonExistentDeal for id 0 (boundary)
+      √ every lifecycle and withdrawal function reverts EnforcedPause while paused (matrix)
+      √ non-owner cannot remove arbitrators or unpause (negative)
+
+
+  78 passing (1s)
+
+-------------------------|----------|----------|----------|----------|----------------|
+File                     |  % Stmts | % Branch |  % Funcs |  % Lines |Uncovered Lines |
+-------------------------|----------|----------|----------|----------|----------------|
+ contracts\              |      100 |      100 |      100 |      100 |                |
+  EscrowManager.sol      |      100 |      100 |      100 |      100 |                |
+ contracts\mocks\        |       50 |       50 |       50 |    81.82 |                |
+  EtherRefuser.sol       |        0 |      100 |        0 |       50 |             24 |
+  ReentrancyAttacker.sol |      100 |       50 |      100 |    88.89 |             39 |
+-------------------------|----------|----------|----------|----------|----------------|
+All files                |    98.04 |    99.18 |    92.31 |    97.65 |                |
+-------------------------|----------|----------|----------|----------|----------------|
+
+> Istanbul reports written to ./coverage/ and ./coverage.json

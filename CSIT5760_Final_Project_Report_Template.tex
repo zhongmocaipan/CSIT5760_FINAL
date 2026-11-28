@@ -1,0 +1,505 @@
+% =============================================================================
+% CSIT5760 Final Project Report -- TrustGuard
+% LIU Fangyi (21316397) -- Instructor: RAJKHOWA, Pritom -- AY 2026-2027
+% Completed using the supplied course template.
+% =============================================================================
+\documentclass[12pt,a4paper]{report}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}\usepackage[utf8]{inputenc}\usepackage{lmodern,microtype}
+\usepackage{xcolor,hyperref,setspace,longtable,booktabs,array,fancyhdr,listings,graphicx,amssymb,caption}
+\usepackage{xurl}
+\definecolor{linkblue}{RGB}{0,76,153}\definecolor{codegray}{RGB}{245,245,245}\definecolor{guideblue}{RGB}{234,242,248}
+\hypersetup{colorlinks=true,linkcolor=linkblue,urlcolor=linkblue,citecolor=linkblue,pdftitle={CSIT5760 Final Project Report -- TrustGuard -- LIU Fangyi (21316397)}}
+\setlength{\tabcolsep}{3.5pt}\setstretch{1.12}\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\pagestyle{fancy}\fancyhf{}\lhead{CSIT5760}\rhead{Final Project Report}\cfoot{\thepage}\setlength{\headheight}{15pt}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{codegray},frame=single,breaklines=true,columns=fullflexible,keepspaces=true,showstringspaces=false,literate={✔}{{\checkmark}}1 {√}{{\checkmark}}1 {—}{{--}}2 {→}{{\ensuremath{\to}}}1 {≤}{{\ensuremath{\le}}}1 {±}{{\ensuremath{\pm}}}1}
+\lstdefinestyle{file}{basicstyle=\ttfamily\scriptsize,keepspaces=true,columns=fullflexible,breaklines=true,frame=single,showstringspaces=false,literate={✔}{{\checkmark}}1 {√}{{\checkmark}}1 {—}{{--}}2 {→}{{\ensuremath{\to}}}1 {≤}{{\ensuremath{\le}}}1 {±}{{\ensuremath{\pm}}}1}
+\lstdefinelanguage{Solidity}{keywords={contract,pragma,solidity,function,mapping,struct,enum,event,error,modifier,address,uint256,uint64,uint96,bool,string,bytes32,public,external,internal,private,view,pure,payable,returns,return,require,revert,emit,new,delete,immutable,constant,unchecked,assembly,using,is,abstract,interface,constructor,fallback,receive,if,else,for,true,false},sensitive=true,morecomment=[l]{//},morecomment=[s]{/*}{*/},morestring=[b]"
+}
+\providecommand{\projectroot}{}
+\begin{document}
+\begin{titlepage}\centering\vspace*{1.4cm}{\LARGE\bfseries CSIT5760\par}\vspace{.3cm}{\Large Blockchain and Smart Contracts\par}\vspace{1.2cm}{\Huge\bfseries Final Project Report\par}\vspace{.3cm}{\Large Individual Project\par}\vfill
+\begin{tabular}{@{}p{4cm}p{9cm}@{}}\toprule
+\textbf{Project title}&TrustGuard: A Role-Based Escrow Smart Contract with Arbitration and Time-Bounded Claims for Peer-to-Peer Second-Hand Marketplace Transactions\\\textbf{Student name}&LIU Fangyi\\\textbf{Student ID}&21316397\\\textbf{Instructor}&RAJKHOWA, Pritom\\\textbf{Report date}&28 November 2026\\\textbf{Repository URL}&\url{https://github.com/zhongmocaipan/CSIT5760_FINAL.git}\\\textbf{Network}&Sepolia testnet (chain ID 11155111)\\\bottomrule\end{tabular}\vfill{\large Academic Year 2026--2027\par}\end{titlepage}
+
+\chapter*{Abstract}\addcontentsline{toc}{chapter}{Abstract}
+Peer-to-peer second-hand marketplaces force strangers into a structural trust asymmetry: one party must pay or ship first and carries all the risk, while centralised platform escrow replaces that risk with opaque, unilateral custody. This project implements \textbf{TrustGuard}, a role-based escrow smart contract that holds buyer funds and enforces the release rules programmatically on a public chain. A single Solidity 0.8.28 contract (\texttt{EscrowManager}) provides a seven-state, eight-transition deal lifecycle for four roles (buyer, seller, arbitrator, owner), exact-value deposits, a reentrancy-safe pull-payment ledger, a capped immutable fee, day-scale shipping and dispute windows with party-initiated refund and release after deadlines, arbitration with exactly-once resolution, and an emergency pause. The system was built with Hardhat and OpenZeppelin primitives and validated by 78 automated tests --- all passing, with 100\% statement, branch, function and line coverage of the core contract --- including boundary tests at each deadline $\pm$1 second and live reentrancy and failing-payout attack simulations. A Slither static analysis and a manual audit against the guidelines' checklist produced twelve findings, all Informational/Low and individually dispositioned with retesting. The contract was deployed to Sepolia and its exact submitted source verified on Etherscan, completing the full design--implement--test--audit--deploy--verify lifecycle required by the course.
+
+\tableofcontents\clearpage
+
+\chapter{Project Overview}
+\section{Project Title}
+TrustGuard: A Role-Based Escrow Smart Contract with Arbitration and Time-Bounded Claims for Peer-to-Peer Second-Hand Marketplace Transactions.
+
+\section{Objectives}
+The project was scoped in the approved proposal as one fully finished escrow lifecycle --- design, implementation, testing, security analysis, public testnet deployment, source verification and documentation --- and measured against six objectives:
+
+\begingroup\small
+\begin{longtable}{@{}p{1.7cm}p{8.3cm}p{4.8cm}@{}}\toprule
+\textbf{ID}&\textbf{Objective (success criterion)}&\textbf{Outcome}\\\midrule
+\endfirsthead
+\toprule
+\textbf{ID}&\textbf{Objective (success criterion)}&\textbf{Outcome}\\\midrule
+\endhead
+
+OBJ-01&Guarded seven-state deal lifecycle: every legal transition has a passing test; every illegal one reverts with a precise custom error.&Achieved --- 8 transitions implemented; 78 tests, all passing (Chapter 5).\\
+OBJ-02&Role-based access control on every function, proven by a wrong-role $\times$ wrong-state negative matrix.&Achieved --- role modifiers plus a cross-function guard matrix; violations revert with the exact custom error (TC-03/12/16/17/18).\\
+OBJ-03&Safe native-Ether custody: exact-value deposits, pull-payment ledger, conservation invariant checked in accounting tests.&Achieved --- invariant checked at explicit test checkpoints; no \texttt{send}/\texttt{transfer} anywhere.\\
+OBJ-04&Liveness: shipping and dispute deadlines with party-initiated refund and release after deadlines, tested at each deadline $\pm$1 second.&Achieved --- boundary-exact tests on both sides of every window (TC-04/05/07).\\
+OBJ-05&Sepolia deployment with the exact submitted source verified on Etherscan and a complete deployment record.&Achieved --- deployed 2026-11-21 18:44 HKT, source verified on Etherscan 2026-11-26 (Section 4.2--4.3); confirmation path executed on-chain (Section 4.4).\\
+OBJ-06&Slither plus manual security audit: every finding dispositioned, remediated where applicable, retested.&Achieved --- 12 findings, all Informational/Low, individually dispositioned (Chapter 6).\\\bottomrule
+\end{longtable}
+\endgroup
+
+\section{Background and Motivation}
+On peer-to-peer second-hand marketplaces (Xianyu, eBay classifieds) strangers can only trade under a trust asymmetry: either the buyer pays first (risking non-delivery) or the seller ships first (risking non-payment). Centralised platform escrow fixes the ordering but concentrates custody, opacity and unilateral power in one operator whose rulings cannot be independently verified and whose failure is systemic; direct bank or crypto transfers offer no protection at all. A smart-contract escrow removes the custodian: the contract itself holds the funds and enforces the release rules programmatically and identically for everyone, on a tamper-resistant record both parties can verify. A database can log trades, but only a contract can \emph{hold value} under rules no operator can secretly change --- that neutral, verifiable custody is the blockchain benefit that justifies the design. Residual human judgement (disputes) stays explicit and attributable: one designated arbitrator, every ruling on-chain.
+
+\section{Scope and Limitations}
+\textbf{Implemented scope.} One \texttt{EscrowManager} contract with a seven-state lifecycle, four roles, native-ETH custody with exact-value deposits, a reentrancy-safe pull-payment ledger, a capped platform fee, two liveness windows, an emergency pause, arbitration, a Hardhat test suite, static and manual security analysis, Sepolia deployment and Etherscan verification. Hardhat scripts demonstrate interaction.
+
+\textbf{Deliberate exclusions.} ERC-20/ERC-721 settlement, open listings or matchmaking, decentralised juror markets, reputation systems, partial (split) arbitration awards, mainnet or real-value use, and a rich front end.
+
+\textbf{Assumptions and limitations.} The demonstration uses Sepolia ETH and synthetic data. The arbitrator evaluates off-chain evidence, and the owner manages the arbitrator registry and pausing. Shipment declarations record the seller's claim on-chain.
+
+\chapter{System Design}
+\section{Architecture Overview}
+The system is a single on-chain component plus off-chain actors and tooling. Buyer and seller EOAs drive the deal lifecycle; the contract is the only holder of escrowed value; the owner, arbitrator, Hardhat and Remix tooling and Etherscan surround it, as shown in Figure~\ref{fig:architecture}.
+
+\begin{figure}[ht]\centering
+\begin{lstlisting}
+   Buyer wallet          Seller wallet        Arbitrator / Owner
+   (MetaMask EOA)        (MetaMask EOA)       (MetaMask EOA)
+        | fund/confirm/dispute  | ship/release/withdraw   | registry/pause
+        v                       v                          v
+  +---------------------------------------------------------------------+
+  |          EscrowManager.sol   --   Sepolia (chain ID 11155111)        |
+  |  deal registry | 7-state machine | ETH custody | pendingWithdrawals  |
+  |  RBAC guards (not-paused -> exists -> role -> state)                 |
+  |  OZ Ownable2Step + ReentrancyGuard + Pausable | fee -> treasury      |
+  +---------------------------------------------------------------------+
+        ^ events / views            | deploy & verify
+        |                           v
+  Hardhat scripts (deploy.js, demo.js), Remix IDE      Etherscan
+  tests, coverage, static analysis                     (verified source, tx evidence)
+        |
+        v
+  Off-chain: listing text and photos (optional IPFS; only keccak256 CID hash
+  is stored on-chain as descHash) -- synthetic demo data only
+\end{lstlisting}
+\caption{System architecture: roles, contract boundaries, custody and evidence paths}\label{fig:architecture}
+\end{figure}
+
+\textbf{Component responsibilities.} \texttt{EscrowManager.sol} owns the deal registry, state machine, ETH custody, pull-payment ledger, arbitration and arbitrator registry; wallets are externally owned accounts invoking role-gated functions; the owner wallet (deployer) manages the arbitrator registry, the emergency pause and receives fees as treasury; Hardhat scripts provide deployment (\texttt{deploy.js}) and an end-to-end interaction demonstration (\texttt{demo.js}); Remix is an optional interface for manual interaction; IPFS (optional) keeps item text and images off-chain with only the hash stored on-chain.
+
+\section{User Roles and Access Control}
+Four roles are recognised: \textbf{buyer} (creates and funds a deal at the exact price, confirms delivery, raises disputes, claims refunds), \textbf{seller} (named at creation; marks shipment, receives proceeds, may cancel before funding), \textbf{arbitrator} (appointable by the owner through a registry mapping; resolves each dispute exactly once), and \textbf{owner} (OZ \texttt{Ownable2Step}: appoints arbitrators, holds the emergency pause, receives the capped fee as treasury). Roles are never inferred from \texttt{tx.origin}, and role checks are explicit mappings and modifiers, not heuristics.
+
+Lifecycle operations begin with a pause check. Operations on an existing deal also check that the deal exists. Most check the caller before checking the deal state, while \texttt{resolveDispute} checks the state before checking arbitrator membership. Administrative operations follow their ownership rules, and withdrawals check the caller's accrued credit. Assignment and revocation: arbitrators are added or removed by the owner (\nolinkurl{ArbitratorUpdated} event); ownership transfers only via the two-step accept protocol; buyer and seller are fixed immutably inside each deal record at creation. Section 3.2 lists the per-function guards and revert conditions.
+
+\section{Data and Process Design}
+\textbf{On-chain data.} \texttt{struct Deal} with fields buyer, seller, price, state, createdAt, fundedAt, shippedAt and \texttt{descHash} (timestamps as \texttt{uint64} --- sufficient for all realistic dates, keeps the struct compact); \texttt{enum DealState} with Created, Funded, Shipped, Disputed, Completed, Refunded, Cancelled; \texttt{mapping(uint256 =\ensuremath{>} Deal) deals}; pull-payment ledger \nolinkurl{pendingWithdrawals}, which maps addresses to credits; \texttt{arbitrators}, which tracks each address\'s membership; sequential \texttt{nextDealId} starting at 1, so id 0 and out-of-range ids are unambiguous \nolinkurl{NonExistentDeal} sentinels (a zeroed struct would otherwise default to state \texttt{Created}); immutables \texttt{shippingWindow} (3 days), \texttt{disputeWindow} (2 days) and \texttt{feeBps} (capped at 500 = 5\%) that no party, including the owner, can change after deployment.
+
+\textbf{Off-chain data.} Item descriptions and photos (optionally pinned to IPFS, referenced only by their \texttt{descHash}); deployment records; test and analysis evidence files included in this package.
+
+\textbf{Conservation invariant} (checked at explicit checkpoints in the accounting tests): for deposits made through the contract, contract balance $=$ sum of \nolinkurl{pendingWithdrawals} $+$ prices locked in non-terminal (Funded, Shipped, Disputed) deals.
+
+\textbf{Process design --- the deal state machine.} Eight guarded transitions; Completed, Refunded and Cancelled are terminal and irreversible. Rows 4 and 7 are the liveness fallbacks that stop a silent counterparty from freezing funds:
+
+\begingroup\small
+\begin{longtable}{@{}p{0.65cm}p{1.65cm}p{5.5cm}p{2.35cm}p{4.2cm}@{}}\toprule
+\textbf{\#}&\textbf{From}&\textbf{Action (caller)}&\textbf{To}&\textbf{Guard / effect}\\\midrule
+\endfirsthead
+\toprule
+\textbf{\#}&\textbf{From}&\textbf{Action (caller)}&\textbf{To}&\textbf{Guard / effect}\\\midrule
+\endhead
+
+1&Created&\texttt{cancelDeal} (seller)&Cancelled&Only before funding.\\
+2&Created&\texttt{fund} (buyer, payable)&Funded&\texttt{msg.value == price} exactly.\\
+3&Funded&\texttt{markShipped} (seller)&Shipped&Within \texttt{fundedAt + shippingWindow}.\\
+4&Funded&\nolinkurl{cancelAfterShippingWindow} (buyer)&Refunded&Window elapsed; full price to buyer ledger.\\
+5&Shipped&\nolinkurl{confirmDelivery} (buyer)&Completed&Price $-$ fee to seller ledger; fee to treasury.\\
+6&Shipped&\texttt{raiseDispute} (buyer)&Disputed&Within \texttt{shippedAt + disputeWindow}.\\
+7&Shipped&\nolinkurl{releaseAfterDisputeWindow} (seller)&Completed&Window elapsed without confirm or dispute.\\
+8&Disputed&\texttt{resolveDispute} (arbitrator)&Completed or Refunded&Exactly once; refunds pay no fee.\\\bottomrule
+\end{longtable}
+\endgroup
+
+\section{Technology Stack}
+\begingroup\small
+\begin{longtable}{@{}p{5cm}p{5cm}p{4.5cm}@{}}\toprule\textbf{Technology/version}&\textbf{Purpose}&\textbf{Rationale}\\\midrule
+\endfirsthead
+\toprule\textbf{Technology/version}&\textbf{Purpose}&\textbf{Rationale}\\\midrule
+\endhead
+
+Solidity 0.8.28 (solc 0.8.28+commit.7893614a)&Contract language&Checked arithmetic built in; pinned version gives byte-identical re-compilation for verification.\\
+Hardhat 2.29.1 + Toolbox 5.0.0&Build, test, coverage, deploy, verify&Deterministic local time control (second-exact boundary tests), chai matchers for custom-error asserts, Etherscan verification task.\\
+OpenZeppelin Contracts 5.6.1&\texttt{Ownable2Step}, \nolinkurl{ReentrancyGuard}, \texttt{Pausable}&Audited, industry-standard primitives; usage acknowledged per guidelines Section 15.\\
+ethers.js v6 (via Toolbox)&Contract interaction in scripts and tests&Provides signers, contract bindings and receipt decoding.\\
+MetaMask&Testnet wallet and signing&Standard EOA workflow for the four role accounts.\\
+Sepolia&Public deployment target (chain ID 11155111)&Course-approved test network; faucet ETH only, no real value.\\
+Etherscan (V2 verification API)&Source verification, public evidence&Guidelines require a verified contract URL.\\
+Slither 0.11.6 (slither-analyzer, Python)&Static security analysis&Guidelines Section 8 tool requirement; full output reproduced in Appendix D.\\
+Node.js (LTS), dotenv 16.6.1&Runtime; environment separation&Secrets stay in an untracked \texttt{.env}; only \texttt{.env.example} ships.\\\bottomrule
+\end{longtable}
+\endgroup
+
+\chapter{Smart Contract Details}
+\section{Contract Functionality}
+The deployed contract realises every objective of Section 1.2. \textbf{OBJ-01:} the eight transitions listed in Section 2.3 are each implemented by exactly one function and blocked everywhere else by \texttt{inState}; terminal states are irreversible, so no sequence of calls can resurrect a completed deal. \textbf{OBJ-02:} the deal and administrative operations apply the caller and state restrictions documented in Section 2.2. \textbf{OBJ-03:} \texttt{fund} requires \texttt{msg.value == price} (no refund logic for mismatches is ever needed); payouts occur only through the pull-payment \texttt{withdraw}; the accounting tests confirmed conservation at their checkpoints. \textbf{OBJ-04:} both timeout functions (rows 4 and 7) let the honest party unilaterally resolve a silent-counterparty deal; every window boundary is tested on both sides. \textbf{OBJ-06:} the audit register in Section 6.2 documents every tool finding with an individual disposition; none required a code change, and the full suite was re-run after the final edit.
+
+\section{Interface Description}
+\begingroup\footnotesize
+\begin{longtable}{@{}p{2.7cm}p{2.8cm}p{3.3cm}p{3.3cm}p{2.7cm}@{}}\toprule\textbf{Item}&\textbf{Caller/access}&\textbf{Inputs/outputs}&\textbf{State/event}&\textbf{Revert conditions}\\\midrule
+\endfirsthead
+\toprule\textbf{Item}&\textbf{Caller/access}&\textbf{Inputs/outputs}&\textbf{State/event}&\textbf{Revert conditions}\\\midrule
+\endhead
+
+\texttt{createDeal} (seller, price, descHash)&anyone (becomes buyer)&$\Rightarrow$ \texttt{dealId}&\texttt{Created}; \texttt{DealCreated}&\texttt{ZeroAddress}, \texttt{ZeroPrice}\\
+\texttt{fund} (id), payable&buyer of deal&\texttt{msg.value == price}&\texttt{Funded}; \texttt{DealFunded}&\nolinkurl{NonExistentDeal}, \texttt{NotBuyer}, \texttt{WrongState}, \texttt{ValueMismatch}\\
+\texttt{cancelDeal} (id)&seller&---&\texttt{Cancelled}; \texttt{DealCancelled}&\texttt{NotSeller}, \texttt{WrongState} (after funding)\\
+\texttt{markShipped} (id)&seller&---&\texttt{Shipped}; \texttt{DealShipped}&\texttt{WindowExpired}, \texttt{NotSeller}, \texttt{WrongState}\\
+\nolinkurl{confirmDelivery} (id)&buyer&---&\texttt{Completed}; \nolinkurl{DeliveryConfirmed}, \texttt{FundsReleased}&\texttt{NotBuyer}, \texttt{WrongState}\\
+\texttt{raiseDispute} (id)&buyer&---&\texttt{Disputed}; \texttt{DisputeRaised}&\texttt{WindowExpired} (dispute window)\\
+\nolinkurl{cancelAfterShippingWindow} (id)&buyer&---&\texttt{Refunded}; \texttt{DealRefunded}&\nolinkurl{WindowNotExpired}, \texttt{WrongState}\\
+\nolinkurl{releaseAfterDisputeWindow} (id)&seller&---&\texttt{Completed}; \texttt{FundsReleased}&\nolinkurl{WindowNotExpired}, \texttt{WrongState}\\
+\texttt{resolveDispute} (id, releaseToSeller)&arbitrator&award flag&\texttt{Completed} or \texttt{Refunded}; \nolinkurl{DisputeResolved}&\texttt{NotArbitrator}, \texttt{WrongState}\\
+\texttt{withdraw} ()&any creditor&$\Rightarrow$ ETH payout&\texttt{WithdrawalPaid}&\nolinkurl{NothingToWithdraw}, \texttt{TransferFailed}\\
+\texttt{addArbitrator} / \nolinkurl{removeArbitrator}&owner&address&registry update; \nolinkurl{ArbitratorUpdated}&\texttt{ZeroAddress}, OZ owner check\\
+\texttt{pause} / \texttt{unpause}&owner&---&OZ \texttt{Paused} / \texttt{Unpaused}&OZ owner check\\
+\nolinkurl{transferOwnership} / \nolinkurl{acceptOwnership}&owner / nominee&nominee address / none&OZ two-step events&OZ checks\\
+\nolinkurl{renounceOwnership}&owner&none&Ownership set to zero&Owner check\\
+\texttt{getDeal} (id), \texttt{dealCount} ()&anyone (view)&$\Rightarrow$ struct / count&no state change&\nolinkurl{NonExistentDeal} on invalid deal ID\\
+Lifecycle and withdrawal operations&---&---&---&\texttt{EnforcedPause} while paused\\\bottomrule
+\end{longtable}
+\endgroup
+Eleven indexed events (\texttt{DealCreated}, \texttt{DealFunded}, \texttt{DealCancelled}, \texttt{DealShipped}, \nolinkurl{DeliveryConfirmed}, \texttt{DisputeRaised}, \nolinkurl{DisputeResolved}, \texttt{FundsReleased}, \texttt{DealRefunded}, \texttt{WithdrawalPaid}, \nolinkurl{ArbitratorUpdated}) plus the OZ ownership and pause events cover every significant change; fourteen custom errors give precise, gas-cheap revert reasons that the test suite asserts directly.
+
+\section{Important Implementation Decisions}
+\begingroup\small
+\begin{longtable}{@{}p{4.4cm}p{10.4cm}@{}}\toprule\textbf{Decision}&\textbf{Rationale}\\\midrule
+\endfirsthead
+\toprule\textbf{Decision}&\textbf{Rationale}\\\midrule
+\endhead
+
+Pull payments everywhere&No lifecycle function ever pushes ETH to a user; credits accumulate in \nolinkurl{pendingWithdrawals} and are collected by \texttt{withdraw}. This removes reentrancy from all state transitions, avoids head-of-line blocking by one failing recipient, and keeps the conservation invariant simple.\\
+CEI + \texttt{nonReentrant} in \texttt{withdraw}&Ledger zeroed \emph{before} the external call (checks-effects-interactions); the guard is defence-in-depth on top of correct ordering. A failing payout reverts the whole transaction and restores the ledger (tested with a mock that refuses Ether, TC-14).\\
+No \texttt{send}/\texttt{transfer}&Their fixed 2300-gas stipend breaks payouts to contract wallets; a low-level \texttt{call} with checked success is the current best practice.\\
+Exact-value deposits&\texttt{fund} requires \texttt{msg.value == price}; over or under-payment reverts with \texttt{ValueMismatch(expected, provided)}. Also removes any front-running profit on deposits.\\
+Immutables for windows and fee&Rules are fixed at construction; no party --- including the owner --- can change them mid-flight. Fee capped at 5\% by \texttt{MAX\_FEE\_BPS} (\texttt{InvalidFee} above it).\\
+Fee credited to \texttt{owner()} at release&Simple pull-based treasury; recipient is whoever owns the contract at release time (documented; two-step transfer avoids accidental handover).\\
+Sequential ids from 1&\texttt{id == 0} and ids at or beyond \texttt{nextDealId} are unambiguous \nolinkurl{NonExistentDeal} guards --- important because a zeroed struct would otherwise default to state \texttt{Created}.\\
+Single-resolution arbitration&\texttt{resolveDispute} works only in \texttt{Disputed} and moves to a terminal state, so replay is structurally impossible (TC-11).\\
+Pause covers \texttt{withdraw}&An emergency freeze that still allowed withdrawals could not contain an ongoing drain; the trade-off (honest users wait for unpause) is recorded as finding F-02.\\
+Custom errors over strings&Cheaper deployment and gas, and machine-checkable assertions (\nolinkurl{revertedWithCustomError}) prove \emph{which} guard fired.\\
+\texttt{uint64} timestamps&Sufficient for all realistic dates; keeps \texttt{Deal} compact.\\
+Refinements vs.\ proposal&The proposal's tentative \texttt{WindowOpen} was split into the clearer pair \texttt{WindowExpired} and \nolinkurl{WindowNotExpired}; \nolinkurl{NonExistentDeal} and \nolinkurl{NothingToWithdraw} were added; \texttt{FundsReleased} was added as the settlement event shared by all release paths. Semantics are unchanged from the proposed design.\\\bottomrule
+\end{longtable}
+\endgroup
+
+\section{Representative Code Excerpts}
+\textbf{(a) Pull-payment withdrawal} --- checks-effects-interactions with the reentrancy guard:
+\begin{lstlisting}[language=Solidity,caption={\texttt{withdraw}: the contract's only external ETH call}]
+function withdraw() external nonReentrant whenNotPaused {
+    uint256 amount = pendingWithdrawals[msg.sender];
+    if (amount == 0) revert NothingToWithdraw();
+
+    pendingWithdrawals[msg.sender] = 0;          // effects BEFORE interaction
+
+    (bool ok, ) = msg.sender.call{value: amount}("");
+    if (!ok) revert TransferFailed();            // reverts restore the ledger
+
+    emit WithdrawalPaid(msg.sender, amount);
+}
+\end{lstlisting}
+
+\textbf{(b) Window-guarded shipment and settlement} --- modifier stack in the fixed guard order; settlement credits the ledger and never sends:
+\begin{lstlisting}[language=Solidity,caption={\texttt{markShipped} and the shared release helper}]
+function markShipped(uint256 dealId) external whenNotPaused
+    dealExists(dealId) onlySellerOf(dealId) inState(dealId, DealState.Funded)
+{
+    Deal storage d = deals[dealId];
+    if (block.timestamp > uint256(d.fundedAt) + shippingWindow)
+        revert WindowExpired();
+    d.state = DealState.Shipped;
+    d.shippedAt = uint64(block.timestamp);
+    emit DealShipped(dealId, d.shippedAt);
+}
+
+function _releaseToSeller(Deal storage d, uint256 dealId) internal {
+    d.state = DealState.Completed;
+    uint256 fee = (d.price * feeBps) / BPS_DENOMINATOR;
+    uint256 proceeds = d.price - fee;
+    pendingWithdrawals[d.seller] += proceeds;    // credit only; never send here
+    if (fee > 0) pendingWithdrawals[owner()] += fee;
+    emit FundsReleased(dealId, proceeds, fee);
+}
+\end{lstlisting}
+
+\textbf{(c) Single-resolution arbitration} --- the terminal-state move makes double awards impossible; refunds pay no fee:
+\begin{lstlisting}[language=Solidity,caption={\texttt{resolveDispute}}]
+function resolveDispute(uint256 dealId, bool releaseToSeller) external
+    whenNotPaused dealExists(dealId) inState(dealId, DealState.Disputed)
+{
+    if (!arbitrators[msg.sender]) revert NotArbitrator();
+    Deal storage d = deals[dealId];
+    if (releaseToSeller) {
+        _releaseToSeller(d, dealId);
+    } else {
+        d.state = DealState.Refunded;
+        pendingWithdrawals[d.buyer] += d.price;  // full refund, no fee
+    }
+    emit DisputeResolved(dealId, releaseToSeller, d.price);
+}
+\end{lstlisting}
+The complete source is reproduced in Appendix A.
+
+\chapter{Deployment on Testnet}
+\section{Deployment Configuration}
+\begin{longtable}{@{}p{6cm}p{8cm}@{}}\toprule\textbf{Setting}&\textbf{Value}\\\midrule
+\endfirsthead
+\toprule\textbf{Setting}&\textbf{Value}\\\midrule
+\endhead
+
+Network and chain ID&Sepolia, 11155111\\Compiler version&solc 0.8.28+commit.7893614a (pinned in \texttt{hardhat.config.js})\\Optimizer and runs&enabled, 200 runs\\EVM version&cancun\\OpenZeppelin version&5.6.1 (compiled in; no external linked libraries)\\Deployment tool&Hardhat \nolinkurl{scripts/deploy.js} (run with \texttt{npx hardhat run} \texttt{scripts/deploy.js --network sepolia})\\Wallet software&MetaMask (testnet account funded by public faucet only)\\Constructor arguments&\texttt{shippingWindow = 259200} (3 days), \texttt{disputeWindow = 172800} (2 days), \texttt{feeBps = 100} (1\%)\\\bottomrule
+\end{longtable}
+These compiler settings are not cosmetic: the identical file \nolinkurl{contracts/EscrowManager.sol} was compiled with the identical version, optimizer runs and EVM target during verification, so the deployed bytecode matches the submitted source exactly.
+
+\section{Deployment Information}
+\begin{longtable}{@{}p{3cm}p{11.5cm}@{}}\toprule
+\textbf{Field}&\textbf{Value}\\\midrule
+\endfirsthead
+\toprule
+\textbf{Field}&\textbf{Value}\\\midrule
+\endhead
+
+Contract & EscrowManager \\
+Address & \nolinkurl{0x91CeCc77335cFF2dAefAEf2D1aeDBdb4867A79bF} \\
+Deployer & \nolinkurl{0xa66A64b22dc83918Db96f858290eC6e34af2a601} \\
+Transaction & \href{https://sepolia.etherscan.io/tx/0x20b382964a5389541f2df129d02842996511097059cd4480a1f868744d9af730}{\nolinkurl{0x20b382964a5389541f2df129d02842996511097059cd4480a1f868744d9af730}} \\
+Block & 12,181,345 \\
+Timestamp & 21 November 2026, 18:44:48 HKT (10:44:48 UTC) \\
+Gas and status & 12,003,583 gas used. Receipt status 1 (success). \\
+Verified source & \href{https://sepolia.etherscan.io/address/0x91CeCc77335cFF2dAefAEf2D1aeDBdb4867A79bF\#code}{EscrowManager on Sepolia Etherscan} \\
+\bottomrule
+\end{longtable}
+
+\section{Etherscan Verification}
+Steps: (1) deploy with Hardhat; (2) run the verification task below, which submits the exact local source with the recorded compiler version, optimizer setting (enabled, 200 runs), EVM target (cancun) and constructor arguments to the Etherscan verification API; (3) confirm the ``Contract source code verified'' banner and the \texttt{\#code} tab showing the submitted file.
+\begin{lstlisting}
+npx hardhat verify --network sepolia <ADDRESS> 259200 172800 100
+\end{lstlisting}
+The deployment record dates Etherscan verification to 26 November 2026. The Etherscan V2 API returned the verified source and settings on 28 November 2026. No libraries were linked; constructor arguments are the three window and fee values above. Evidence: Figure~\ref{fig:verification} and the public verified URL in Section 4.2. The verified Solidity inputs match the local files byte for byte. The creation transaction input also matches the locally compiled bytecode followed by the ABI-encoded constructor arguments.
+
+\section{Post-Deployment Interaction on Sepolia}
+The deployed contract was exercised on-chain with synthetic demo data and faucet ETH (\nolinkurl{scripts/smoke-sepolia.js}; one wallet holds buyer, seller, arbitrator and owner roles, which the contract permits since only the zero address is rejected). The full lifecycle ran on the public network: \texttt{addArbitrator} \texttt{0xc928bce9\allowbreak\dots b5eac}, \texttt{createDeal}(0.01 ETH, synthetic \texttt{descHash}) \texttt{0x34365ad5\allowbreak\dots ad965}, exact-value \texttt{fund} \texttt{0xe1b0864a\allowbreak\dots a99f}, \texttt{markShipped} \texttt{0x17736a89\allowbreak\dots b8fd0}, \nolinkurl{confirmDelivery} \texttt{0x59da2563\allowbreak\dots 19df8}, \texttt{withdraw} \texttt{0xcd0c7620\allowbreak\dots 8f6d3} (full hashes in the deployment record; Figure~\ref{fig:testing-sepolia}). Post-transaction on-chain reads: deal state \texttt{Completed}, \nolinkurl{pendingWithdrawals} zeroed, contract balance 0.0 ETH --- these reads show that the demonstrated deal was fully settled, and the accounting (0.0099 + 0.0001 fee returned) matches the local test predictions exactly. Each step's events are visible in the Etherscan transaction logs.
+
+\chapter{Test Cases and Validation}
+\section{Testing Environment}
+Hardhat in-process network (chain ID 31337), solc 0.8.28, ethers v6, \nolinkurl{@nomicfoundation/hardhat-chai-matchers} for revert and event assertions, and \texttt{hardhat-network-helpers} for deterministic time control (\texttt{time.setNextBlockTimestamp} gives second-exact boundary tests) for contract-time fixtures. Local signer accounts cover the four roles and unrelated callers. Commands: \texttt{npx hardhat test} and \texttt{npx hardhat coverage}; full captured outputs are reproduced in Appendices C and D. Test data is entirely synthetic, per guidelines Section 14.
+
+\textbf{Result summary: 78 tests, 78 passing, 0 failing.} Coverage of \texttt{EscrowManager.sol}: \textbf{100\% statements, 100\% branches, 100\% functions, 100\% lines}. The two mock contracts are test-only attack and failure harnesses; their intentionally unreachable success paths (a \emph{successful} reentrancy; accepting refused Ether) are not covered by design.
+
+\section{Test-Case Summary}
+The suite is organised in 15 describe-groups covering positive, negative, boundary, security and integration categories; the register below records the significant cases in the guidelines Section 7.4 format (full 78-test listing with pass marks in Appendix C):
+
+\begingroup\footnotesize
+\begin{longtable}{@{}p{1.2cm}p{3.5cm}p{3.5cm}p{4.3cm}p{1.5cm}@{}}\toprule\textbf{ID}&\textbf{Purpose and setup}&\textbf{Steps/input}&\textbf{Expected/actual}&\textbf{Status}\\\midrule
+\endfirsthead
+\toprule\textbf{ID}&\textbf{Purpose and setup}&\textbf{Steps/input}&\textbf{Expected/actual}&\textbf{Status}\\\midrule
+\endhead
+ TC-01&Valid funding succeeds (positive). Deal 1 \texttt{Created}; buyer holds $\ge$ price&\texttt{fund(1)} from buyer with \texttt{value == price}&State \texttt{Funded}, \texttt{DealFunded} emitted, contract holds price. Actual: as expected&\textbf{Pass}\\
+TC-02&Overpayment rejected (boundary). Deal 1 \texttt{Created}&\texttt{fund(1)} with \texttt{price + 1 wei}&Revert \texttt{ValueMismatch(price, price+1)}; balance unchanged. Actual: as expected&\textbf{Pass}\\
+TC-03&Wrong role rejected (negative). Deal 1 \texttt{Created}&\texttt{fund(1)} from seller or stranger&Revert \texttt{NotBuyer}; no state change. Actual: as expected&\textbf{Pass}\\
+TC-04&Ship at exact deadline (boundary). Deal \texttt{Funded} at $t_0$&\texttt{markShipped} at block ts $= t_0 + \mbox{window}$&Succeeds (guard is strict $>$). Actual: as expected&\textbf{Pass}\\
+TC-05&Ship 1 second late (boundary). Deal \texttt{Funded} at $t_0$&\texttt{markShipped} at ts $= t_0 + \mbox{window} + 1$&Revert \texttt{WindowExpired}. Actual: as expected&\textbf{Pass}\\
+TC-06&Timeout refund (positive and boundary). Deal \texttt{Funded}; window elapsed&\nolinkurl{cancelAfterShippingWindow}&State \texttt{Refunded}; buyer ledger $+$ price; \texttt{DealRefunded} emitted. Actual: as expected&\textbf{Pass}\\
+TC-07&Early timeout claim rejected. Deal \texttt{Funded}; ts exactly at deadline&\nolinkurl{cancelAfterShippingWindow}&Revert \nolinkurl{WindowNotExpired} (guard is $\le$). Actual: as expected&\textbf{Pass}\\
+TC-08&Happy-path release accounting. Deal \texttt{Shipped}; price 1 ETH, feeBps 100&\nolinkurl{confirmDelivery} by buyer&Seller ledger $+0.99$ ETH, treasury $+0.01$ ETH, \texttt{Completed}; invariant holds. Actual: as expected&\textbf{Pass}\\
+TC-09&Fee floor rounding (boundary). price $= 101$ wei, feeBps 100&full lifecycle&fee $= 1$ wei (floored), proceeds $= 100$ wei. Actual: as expected&\textbf{Pass}\\
+TC-10&Dispute, both outcomes (positive). Deal \texttt{Disputed}&arbitrator \nolinkurl{resolveDispute} with each award flag&Release: seller $+$ proceeds with fee; refund: buyer $+$ price, \emph{no} fee. Actual: as expected&\textbf{Pass}\\
+TC-11&Arbitration replay rejected (negative). Deal resolved once&second \texttt{resolveDispute}&Revert \texttt{WrongState(Completed)}. Actual: as expected&\textbf{Pass}\\
+TC-12&Parties cannot self-arbitrate (negative). Deal \texttt{Disputed}&\texttt{resolveDispute} from buyer, seller, owner, non-arbitrator&Revert \texttt{NotArbitrator} in all four cases. Actual: as expected&\textbf{Pass}\\
+TC-13&Reentrancy attack blocked (security). Seller is mock attacker; ledger credited&attacker \texttt{withdraw}; \texttt{receive()} re-enters&Inner call blocked (\texttt{reentryBlocked}, not \nolinkurl{reentrySucceeded}); paid exactly once. Actual: as expected&\textbf{Pass}\\
+TC-14&Failing payout atomicity (security). Seller is mock Ether-refuser&\texttt{withdraw} by seller&Revert \texttt{TransferFailed}; ledger \emph{restored} to full amount (no lost funds). Actual: as expected&\textbf{Pass}\\
+TC-15&Double withdrawal rejected (repeated op). Seller withdrew once&second \texttt{withdraw}&Revert \nolinkurl{NothingToWithdraw}. Actual: as expected&\textbf{Pass}\\
+TC-16&Guard matrix: non-existent id (boundary). Fresh deployment&all 9 deal functions with \texttt{dealId = 0}&All revert \nolinkurl{NonExistentDeal}. Actual: as expected&\textbf{Pass}\\
+TC-17&Guard matrix: pause (negative). Paused contract; otherwise-valid states&all 10 state-changers&All revert \texttt{EnforcedPause}; escrowed ETH untouched. Actual: as expected&\textbf{Pass}\\
+TC-18&Two-step ownership (positive). Deployed&\nolinkurl{transferOwnership} then \nolinkurl{acceptOwnership}&Owner unchanged until acceptance; fees then credit new owner. Actual: as expected&\textbf{Pass}\\
+TC-19&Integration: 3 deals, 3 paths. One deployment&happy path, timeout refund, arbitration release, with withdrawals&Terminal states correct; invariant holds after \emph{every} step; \texttt{dealCount = 3}. Actual: as expected&\textbf{Pass}\\
+TC-20&Constructor validation (boundary). Fresh&deploy with fee 501 bps; deploy with window 0&Revert \texttt{InvalidFee} / \texttt{InvalidWindow}; 500 bps accepted. Actual: as expected&\textbf{Pass}\\\bottomrule
+\end{longtable}
+\endgroup
+
+\section{Test Evidence}
+Evidence images alone are not treated as evidence; each item below is paired with the assertion mechanism that produced it.
+\begin{itemize}
+\item \textbf{Console test run} --- \texttt{npx hardhat test}: 78 passing lines with per-test titles mapping to the register above (reproduced verbatim in Appendix C; Figure~\ref{fig:testing}). The test names identify the passing cases, and the test source shows the exact custom errors and other assertions checked.
+\item \textbf{Coverage report} --- \texttt{npx hardhat coverage}: 100\% statements, branches, functions and lines for \texttt{EscrowManager.sol} (Appendix D). Proves: no untested contract path behind the pass claims.
+\item \textbf{End-to-end demo} --- \texttt{npx hardhat run scripts/demo.js} on a local network: printed states, event payloads, ledger and ETH deltas through full lifecycles including both timeout paths (Appendix C, \texttt{demo-output.txt}). Proves: the accounting matches hand-computed values.
+\item \textbf{Attack simulations} --- live reentrancy attacker and Ether-refusing wallet (TC-13/14) assert on mock state flags, not merely on absence of errors. Proves: the reentrancy attempt actually fired and was actually blocked.
+\item \textbf{On-chain evidence} --- the six Sepolia smoke-test transaction hashes and event logs of Section 4.4 and the verified \texttt{\#code} page (Figure~\ref{fig:testing-sepolia}). The six receipts and the final on-chain reads corroborate the successful confirmation path.
+\end{itemize}
+
+\chapter{Smart Contract Security Audit}
+\section{Audit Scope and Methodology}
+Scope: \nolinkurl{contracts/EscrowManager.sol} --- the only deployable contract (the two mocks are test harnesses, reviewed only for test validity). Methodology, in order: (1) static analysis with Slither 0.11.6 against solc 0.8.28+commit.7893614a (native Windows executable supplied with \texttt{--solc}); command shown below; run on 28 November 2026: 7 contracts analyzed, 102 detectors, 21 results, none above Informational or Low severity; (2) targeted attack simulation in the live test suite (reentrancy attacker TC-13, failing recipient TC-14, replay attempts TC-11/15, guard matrix TC-03/12/16/17); (3) manual line-by-line review against the guidelines Section 8.1 checklist (Section 6.3); (4) remediation policy --- any code change triggers a complete re-run of the 78-test suite and coverage (final state: all passing). Exclusions: no formal verification was attempted.
+\begin{lstlisting}
+slither contracts/EscrowManager.sol \
+  --solc <solc-0.8.28> --fail-none \
+  --solc-remaps "@openzeppelin/=node_modules/@openzeppelin/"
+\end{lstlisting}
+
+\section{Findings Summary}
+Every fired detector and every design-level risk is individually dispositioned below; items marked ``accepted'' are explicit documented assumptions or are contained by tests, per guidelines Section 8.
+
+\begingroup\footnotesize
+\begin{longtable}{@{}p{2cm}p{4cm}p{3cm}p{3cm}p{2.5cm}@{}}\toprule\textbf{ID/severity}&\textbf{Finding/impact}&\textbf{Affected code}&\textbf{Remediation}&\textbf{Status/retest}\\\midrule
+\endfirsthead
+\toprule\textbf{ID/severity}&\textbf{Finding/impact}&\textbf{Affected code}&\textbf{Remediation}&\textbf{Status/retest}\\\midrule
+\endhead
+ F-01 (Info)&Trusted arbitrator can misaward a disputed deal&\texttt{resolveDispute}&Documented trust assumption; every award attributable on-chain&Accepted (design); TC-12 bounds non-arbitrators\\
+F-02 (Low)&Owner can pause withdrawals indefinitely&\texttt{withdraw} under \texttt{whenNotPaused}&Documented trade-off: containment during incidents outranks convenience&Accepted (design); TC-17\\
+F-03 (Info)&\texttt{markShipped} is a declaration, not proof of delivery&\texttt{markShipped}&By design; evidence off-chain, hashable into \texttt{descHash}&Accepted (design)\\
+F-04 (Info)&Fee floor rounding favours the seller&\texttt{\_releaseToSeller}&Intentional, bounded (less than 1 wei per deal), documented&TC-09 pass\\
+F-05 (Info)&missing-zero-check on ownership transfer&OZ \nolinkurl{Ownable2Step.transferOwnership}&Not applicable: a zero pending owner is the documented way to \emph{cancel} a handover; acceptance requires a call by the pending owner&No change; upstream audited\\
+F-06 (Info)&timestamp dependence (4 comparisons)&window guards in 4 functions&Use day-scale windows. Inclusion near a cutoff can still change the outcome.&TC-04/05/07 boundary-exact\\
+F-07 (Info)&assembly usage (9 functions)&OZ \texttt{StorageSlot}&Not applicable: ERC-7201 library internals; our contract contains no assembly&No change\\
+F-08 (Info)&floating vs pinned pragma&OZ \texttt{\^{}0.8.20} vs ours \texttt{0.8.28}&Compilation pinned to exactly 0.8.28 (config, build info, verification)&No change\\
+F-09 (Info)&dead code (2 functions)&OZ \texttt{Context.\_msgData}, \nolinkurl{_contextSuffixLength}&Upstream unused helpers; excluded from deployed bytecode&No change\\
+F-10 (Info)&solc-version warning&OZ floating constraint&Listed compiler bugs affect older compilers; 0.8.28 unaffected&No change\\
+F-11 (Low)&low-level call can fail or trigger fallback code&\texttt{withdraw} payout call&Checked success; CEI ordering; \texttt{nonReentrant}; pausable&Contained: live attacks TC-13/14 pass\\
+F-12 (Info)&unindexed event address&OZ \texttt{Paused}/\texttt{Unpaused}&Event-filter ergonomics only; not a security property&No change\\\bottomrule
+\end{longtable}
+\endgroup
+The disposition of the listed detector results required no change to the deployed Solidity source. Tool output alone was not treated as a conclusion --- it is cross-checked against the manual review in Section 6.3 and the live attack simulations in Chapter 5. Slither output with local paths shortened: Appendix D.
+
+\section{Manual Security Review}
+Against the guidelines Section 8.1 checklist:
+\begingroup\small
+\begin{longtable}{@{}p{3.9cm}p{6.2cm}p{4.4cm}@{}}\toprule\textbf{Checklist item}&\textbf{How it is addressed}&\textbf{Validated by}\\\midrule
+\endfirsthead
+\toprule\textbf{Checklist item}&\textbf{How it is addressed}&\textbf{Validated by}\\\midrule
+\endhead
+
+Checks--effects--interactions&All credit paths are pure state updates; the only external call (\texttt{withdraw} payout) happens after the ledger is zeroed.&TC-13/14; Slither reentrancy detectors silent\\
+Reentrancy protection&\texttt{nonReentrant} as defence-in-depth over correct CEI ordering&TC-13 live attacker contract\\
+Access control&Role modifiers, OZ ownership, arbitrator registry; no \texttt{tx.origin} anywhere&Negative matrix TC-03/12/16/17/18\\
+Input validation&Zero address and zero price rejected; exact-value deposits; constructor bounds; id-existence guards&TC-02/16/20\\
+Repeated execution&Terminal states irreversible; single-resolution arbitration; atomic ledger zeroing&TC-11/15; double-fund tests\\
+Secure Ether handling&Pull payments; checked low-level \texttt{call}; no \texttt{send}/\texttt{transfer}; failing payout reverts atomically&TC-08/14; conservation invariant\\
+State-transition validation&Every transition guarded by \texttt{inState}; the 8-row table of Section 2.3 is the specification the tests check row by row&TC-01 to TC-19\\
+Denial of service&Timeout rows 4 and 7 guarantee liveness against silent counterparties; per-deal isolation (one stuck deal cannot block others); no unbounded loops anywhere&TC-06/07; integration test TC-19\\
+Timestamp limitations&Day-scale windows; second-scale miner drift cannot flip a deadline materially; both sides of each boundary tested&TC-04/05/07\\
+Token and NFT safety&Not applicable --- native ETH only, by scope&---\\
+Integer arithmetic&0.8 checked arithmetic, no \texttt{unchecked} blocks; fee floor-rounding intentional and bounded (F-04)&TC-09; 100\% branch coverage\\
+On-chain privacy&No personal data on-chain; \texttt{descHash} is a hash; synthetic demo data only (guidelines Section 14)&Code review\\
+Emergency controls&\texttt{Pausable} pauses lifecycle operations and withdrawals (F-02 trade-off); two-step ownership prevents handover mistakes&TC-17/18\\\bottomrule
+\end{longtable}
+\endgroup
+
+\textbf{Residual risks.} A dishonest arbitrator can misaward a disputed deal, and a malicious owner can pause indefinitely or appoint a colluding arbitrator --- the public transaction log makes these actions attributable. F-01 and F-02 remain dependent on honest administration. Arbitration depends on off-chain evidence (F-03). Ownership renunciation can prevent future arbitrator changes or unpausing, and later fees accrue to the zero address. Recipient contracts that continually reject ETH retain a ledger credit they cannot withdraw through this interface. Tests and static analysis cover the scenarios described here. The contract is intentionally non-upgradeable: fixes require redeployment and migration.
+
+\chapter{Conclusion and Future Work}
+\section{Conclusion}
+The project delivered the complete, guideline-conformant lifecycle promised in the proposal: a focused escrow system (7 states, 8 guarded transitions, 4 roles) implemented in Solidity 0.8.28 on audited OpenZeppelin primitives; 78 automated tests across positive, negative, boundary, security and integration categories with 100\% statement, branch, function and line coverage of the core contract; a live reentrancy attack and a failing-payout scenario both demonstrably contained; a Slither and manual audit whose twelve findings are all Informational or Low and individually dispositioned with retesting; deployment to Sepolia (\nolinkurl{0x91CeCc77335cFF2dAefAEf2D1aeDBdb4867A79bF}) with the exact submitted source verified on Etherscan (\href{https://sepolia.etherscan.io/address/0x91CeCc77335cFF2dAefAEf2D1aeDBdb4867A79bF\#code}{verified Etherscan source}); and reproducible documentation (README, scripts, raw test, coverage and analysis logs). Every objective of Section 1.2 was met. Principal lessons learned: boundary-exact time testing requires setting the \emph{next block} timestamp (a subtlety four initially failing tests exposed); pull payments collapse several vulnerability classes into one well-understood primitive; custom errors double as gas optimisation and testing instruments because asserting the exact revert proves \emph{which} guard fired; and conservation invariants catch accounting mistakes that per-test expectations miss.
+
+\section{Future Work}
+Future work could add multisignature administration, independent dispute review, and split awards. A commitment to delivery evidence could show what was submitted and when, while the arbitrator would still assess its authenticity. Token settlement would require separate transfer and accounting tests.
+
+\renewcommand{\bibname}{References}
+\begin{thebibliography}{9}\phantomsection\addcontentsline{toc}{chapter}{References}
+\bibitem{eth} Ethereum Foundation. \emph{Smart contracts and decentralized applications.} ethereum.org developer documentation.
+\bibitem{sol} Solidity Team. \emph{Solidity 0.8.28 documentation.} docs.soliditylang.org.
+\bibitem{oze} OpenZeppelin. \emph{OpenZeppelin Contracts v5.6.1: Ownable2Step, ReentrancyGuard, Pausable.} docs.openzeppelin.com/contracts.
+\bibitem{hhd} Nomic Foundation. \emph{Hardhat documentation: testing, network helpers, contract verification.} hardhat.org/docs.
+\bibitem{slt} Trail of Bits. \emph{Slither: a static analysis framework for Solidity.} github.com/crytic/slither.
+\bibitem{eth2} Ethereum Foundation. \emph{Ethereum testnets: Sepolia.} ethereum.org/en/developers/docs/networks.
+\bibitem{cei} Consensys Diligence. \emph{Reentrancy --- smart contract security best practices: checks-effects-interactions.} consensys.net/academy.
+\bibitem{gui} CSIT5760 course team. \emph{Blockchain and Smart Contracts --- Individual Project Guidelines}, Academic Year 2026--2027.
+\end{thebibliography}
+
+\appendix
+\chapter{Complete Solidity Source Code}
+The deployed contract exactly as submitted and verified on Etherscan (\nolinkurl{contracts/EscrowManager.sol}; compiler: solc 0.8.28, optimizer enabled 200 runs, EVM target cancun):
+
+\lstinputlisting[style=file,language=Solidity,caption={contracts/EscrowManager.sol (complete)}]{\projectroot contracts/EscrowManager.sol}
+
+Test-only mock contracts used by the security tests (TC-13/14):
+
+\lstinputlisting[style=file,language=Solidity,caption={contracts/mocks/ReentrancyAttacker.sol}]{\projectroot contracts/mocks/ReentrancyAttacker.sol}
+\lstinputlisting[style=file,language=Solidity,caption={contracts/mocks/EtherRefuser.sol}]{\projectroot contracts/mocks/EtherRefuser.sol}
+
+\chapter{Deployment Scripts and Configuration}
+\lstinputlisting[style=file,language=Java,caption={scripts/deploy.js}]{\projectroot scripts/deploy.js}
+\lstinputlisting[style=file,language=Java,caption={hardhat.config.js --- compiler and network settings}]{\projectroot hardhat.config.js}
+Environment separation: secrets are read from an untracked \texttt{.env} file; only the placeholder template ships with the submission:
+\lstinputlisting[style=file,caption={.env.example (placeholders only --- the real .env is excluded from the package)}]{\projectroot .env.example}
+
+\chapter{Test Code and Selected Outputs}
+\textbf{Full captured \texttt{npx hardhat test} run} (78 passing; the check-mark glyph below is Mocha's pass symbol):
+\lstinputlisting[style=file,caption={test-output.txt}]{\projectroot test-output.txt}
+
+\textbf{End-to-end lifecycle demonstration} (\texttt{npx hardhat run scripts/demo.js}, local network):
+\lstinputlisting[style=file,caption={demo-output.txt}]{\projectroot demo-output.txt}
+
+\textbf{Complete test source} (maps every case in Section 5.2 to its assertion code):
+\lstinputlisting[style=file,language=Java,caption={test/EscrowManager.test.js}]{\projectroot test/EscrowManager.test.js}
+
+\chapter{Security-Analysis Output}
+Raw Slither output (unedited, including the run header with tool versions and the exact command line):
+\lstinputlisting[style=file,caption={audit/slither-output.txt --- Slither 0.11.6, run 2026-11-28}]{\projectroot audit/slither-output.txt}
+
+Full coverage report (\texttt{npx hardhat coverage}) --- \texttt{EscrowManager.sol}: 100\% statements, 100\% branches, 100\% functions, 100\% lines:
+\lstinputlisting[style=file,caption={audit/coverage-output.txt}]{\projectroot audit/coverage-output.txt}
+
+The interpretive audit report (findings register F-01 to F-12 with per-detector reasoning, attack-simulation table and residual-risk analysis) is included as \nolinkurl{audit/security-report.md} in the submission package and is summarised in Chapter 6.
+
+\chapter{Etherscan and Transaction Evidence}
+\begin{itemize}
+\item Verified contract page: \href{https://sepolia.etherscan.io/address/0x91CeCc77335cFF2dAefAEf2D1aeDBdb4867A79bF\#code}{verified Etherscan source} (verified 2026-11-26)
+\item Deployment transaction \texttt{0x20b382964a5389541f2df129}\allowbreak\nolinkurl{d02842996511097059cd4480a1f868744d9af730}, block 12{,}181{,}345, 2026-11-21 18:44 HKT
+\item The deployment record lists all six Sepolia smoke-test hashes. Figure~\ref{fig:testing-sepolia} shows their receipt status and the post-withdrawal state.
+\end{itemize}
+
+The figures below show selected public API and local test results. The deployment record contains all transaction hashes and links. Appendix C contains the full test output.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth,height=.65\textheight,keepaspectratio]{\projectroot screenshots/deployment.png}
+\caption{Sepolia deployment receipt and creation bytecode comparison.}\label{fig:deployment}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth,height=.65\textheight,keepaspectratio]{\projectroot screenshots/verification.png}
+\caption{Etherscan API verification result and compiler settings.}\label{fig:verification}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth,height=.65\textheight,keepaspectratio]{\projectroot screenshots/testing.png}
+\caption{Hardhat test and core-contract coverage results.}\label{fig:testing}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth,height=.65\textheight,keepaspectratio]{\projectroot screenshots/testing-sepolia.png}
+\caption{Sepolia smoke-test receipts and contract state after withdrawal.}\label{fig:testing-sepolia}
+\end{figure}
+
+\clearpage
+\chapter*{Acknowledgements}
+OpenZeppelin provides the inherited ownership, pause and reentrancy controls. The course team supplied the report template and project guidelines. Codex assisted with checking the final deliverables, correcting documentation, verifying deployment evidence, refining the test harness, and building the report and submission package.
+
+\section*{Final Submission Checklist}
+\begin{itemize}
+\item[$\checkmark$] Table of contents and cross-references are updated.
+\item[$\checkmark$] Source matches deployed and verified contracts (same file, same pinned compiler settings).
+\item[$\checkmark$] Compiler and optimizer settings are recorded (Section 4.1).
+\item[$\checkmark$] Tests include expected and actual results (Section 5.2; raw output Appendix C).
+\item[$\checkmark$] Security findings are interpreted and retested (Section 6.2; raw output Appendix D).
+\item[$\checkmark$] README provides reproducible compile, test, and deployment steps.
+\item[$\checkmark$] Addresses, hashes, and verified URLs are accurate (checked against live Sepolia and the verified \texttt{\#code} page).
+\item[$\checkmark$] No private keys, seed phrases, API secrets, or \texttt{node\_modules} are included (only \texttt{.env.example} ships).
+\end{itemize}
+\end{document}
